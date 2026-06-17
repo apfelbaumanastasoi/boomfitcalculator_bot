@@ -1,0 +1,680 @@
+ <!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Калькулятор: когда будет результат</title>
+<style>
+  html, body { margin: 0; background: #0E0D0B; }
+</style>
+<!-- Telegram WebApp SDK: обязателен для работы внутри Telegram (инициализация, данные пользователя, шаринг, тактильный отклик).
+     Если скрипт не загрузится (просмотр файла вне Telegram) — калькулятор всё равно работает,
+     весь код ниже проверяет наличие window.Telegram.WebApp перед вызовом. -->
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+<div class="vw-root">
+  <style>
+    .vw-root {
+      --ink: #0E0D0B;
+      --bg-deep: #0E0D0B;
+      --bg-deep-2: #1C1512;
+      --surface: #14110F;
+      --surface-dim: #1A1614;
+      --red: #C41E1E;
+      --red-dark: #8C0000;
+      --glow-1: #F6D9A8;
+      --glow-2: #FAA15A;
+      --silver: #B8AFA0;
+      --silver-dim: rgba(196, 30, 30, 0.14);
+      --line: rgba(245, 240, 232, 0.12);
+      font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      color: #F5F0E8;
+      display: flex;
+      justify-content: center;
+      padding: 18px;
+      box-sizing: border-box;
+    }
+    .vw-root * { box-sizing: border-box; }
+    .vw-card {
+      width: 100%;
+      max-width: 640px;
+      background: linear-gradient(165deg, var(--bg-deep), var(--bg-deep-2));
+      border-radius: 28px;
+      padding: clamp(24px, 5vw, 40px);
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.7);
+    }
+    .vw-ruler {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 10px;
+      background-image: repeating-linear-gradient(
+        90deg,
+        rgba(184,175,166,0.4) 0px, rgba(184,175,166,0.4) 1px,
+        transparent 1px, transparent 14px
+      );
+      opacity: 0.5;
+    }
+    .vw-eyebrow {
+      font-family: 'Manrope', sans-serif;
+      font-weight: 800;
+      font-size: 12px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--silver);
+      margin: 0 0 8px 0;
+    }
+    .vw-h1 {
+      font-family: 'Oswald', sans-serif;
+      font-weight: 700;
+      font-size: clamp(22px, 4.4vw, 30px);
+      line-height: 1.15;
+      margin: 0 0 6px 0;
+      letter-spacing: 0.01em;
+      background: linear-gradient(90deg, var(--glow-1), var(--glow-2));
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      color: var(--glow-2);
+    }
+    .vw-sub {
+      font-size: 14.5px;
+      line-height: 1.55;
+      color: var(--silver);
+      margin: 0 0 28px 0;
+      max-width: 46ch;
+    }
+    .vw-section { margin-bottom: 26px; }
+    .vw-section:last-child { margin-bottom: 0; }
+    .vw-label {
+      font-family: 'Manrope', sans-serif;
+      font-weight: 700;
+      font-size: 11.5px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--silver);
+      margin: 0 0 10px 0;
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .vw-label span.vw-step-num {
+      color: var(--red);
+      font-weight: 800;
+    }
+    .vw-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .vw-pill {
+      font-family: 'Manrope', sans-serif;
+      font-weight: 600;
+      font-size: 13.5px;
+      color: #F5F0E8;
+      background: rgba(245, 240, 232, 0.05);
+      border: 1px solid rgba(184, 175, 166, 0.35);
+      border-radius: 999px;
+      padding: 9px 16px;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+      flex: 1 1 auto;
+      text-align: center;
+      white-space: nowrap;
+    }
+    .vw-pill:hover { border-color: var(--red); }
+    .vw-pill:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+    .vw-pill.is-active {
+      background: var(--red);
+      border-color: var(--red);
+      color: #FFFFFF;
+    }
+    .vw-pill.is-active:hover { background: var(--red-dark); border-color: var(--red-dark); }
+
+    .vw-divider {
+      height: 1px;
+      background: var(--line);
+      margin: 28px 0;
+      border: none;
+    }
+
+    .vw-result {
+      background: rgba(246, 241, 228, 0.05);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 22px clamp(16px, 4vw, 26px);
+    }
+    .vw-result-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+    .vw-result-num {
+      font-family: 'Oswald', sans-serif;
+      font-weight: 700;
+      font-size: clamp(34px, 8vw, 46px);
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      background: linear-gradient(90deg, var(--glow-1), var(--glow-2));
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      color: var(--glow-2);
+    }
+    .vw-result-cap {
+      font-size: 13.5px;
+      color: var(--silver);
+      line-height: 1.4;
+      padding-bottom: 6px;
+      max-width: 30ch;
+    }
+    .vw-timeline {
+      position: relative;
+      height: 54px;
+      margin-top: 6px;
+    }
+    .vw-timeline-track {
+      position: absolute;
+      top: 24px; left: 0; right: 0;
+      height: 4px;
+      background: rgba(184, 175, 166, 0.2);
+      border-radius: 4px;
+    }
+    .vw-timeline-fill {
+      position: absolute;
+      top: 24px; left: 0;
+      height: 4px;
+      background: var(--silver);
+      border-radius: 4px;
+      width: 0%;
+      transition: width 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .vw-marker {
+      position: absolute;
+      top: 14px;
+      width: 22px;
+      height: 22px;
+      transform: translate(-50%, 0);
+      left: 0%;
+      transition: left 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .vw-marker-dot {
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      background: var(--silver);
+      border: 3px solid var(--bg-deep);
+      margin: 4px auto 0;
+    }
+    .vw-marker.vw-marker-end .vw-marker-dot {
+      background: var(--red);
+      width: 16px; height: 16px;
+    }
+    .vw-marker-tag {
+      position: absolute;
+      top: -22px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--silver);
+      white-space: nowrap;
+    }
+    .vw-marker-end .vw-marker-tag { color: var(--red); }
+    .vw-timeline-axis {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: rgba(245, 240, 232, 0.4);
+    }
+    .vw-fine {
+      font-size: 12px;
+      color: rgba(245, 240, 232, 0.45);
+      margin-top: 16px;
+      line-height: 1.5;
+    }
+    .vw-share-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 16px;
+      background: transparent;
+      border: 1px solid rgba(184, 175, 166, 0.4);
+      color: var(--silver);
+      font-family: 'Manrope', sans-serif;
+      font-weight: 700;
+      font-size: 13px;
+      border-radius: 999px;
+      padding: 9px 16px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease;
+    }
+    .vw-share-btn:hover { border-color: var(--red); color: var(--glow-2); }
+    .vw-share-btn svg { width: 15px; height: 15px; }
+    .vw-share-btn.is-hidden { display: none; }
+
+    .vw-note {
+      margin-top: 20px;
+      background: var(--silver-dim);
+      border-radius: 14px;
+      padding: 16px 18px;
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+    }
+    .vw-note-icon {
+      flex: none;
+      width: 28px; height: 28px;
+      border-radius: 50%;
+      background: var(--red);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Oswald', sans-serif;
+      font-weight: 700;
+      color: #FFFFFF;
+      font-size: 14px;
+    }
+    .vw-note p {
+      margin: 0;
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: #F5F0E8;
+    }
+    .vw-note strong { color: var(--glow-2); }
+
+    .vw-cta-card {
+      margin-top: 28px;
+      background: var(--surface);
+      color: #F5F0E8;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: clamp(18px, 4vw, 26px);
+    }
+    .vw-cta-title {
+      font-family: 'Oswald', sans-serif;
+      font-weight: 600;
+      font-size: 18px;
+      margin: 0 0 4px 0;
+    }
+    .vw-cta-sub {
+      font-size: 13px;
+      color: var(--silver);
+      margin: 0 0 18px 0;
+      line-height: 1.5;
+    }
+    .vw-field-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    @media (max-width: 460px) {
+      .vw-field-row { grid-template-columns: 1fr; }
+    }
+    .vw-field {
+      font-family: 'Manrope', sans-serif;
+      font-size: 14px;
+      padding: 11px 13px;
+      border-radius: 10px;
+      border: 1.5px solid rgba(184, 175, 166, 0.3);
+      background: var(--bg-deep);
+      color: #F5F0E8;
+      width: 100%;
+    }
+    .vw-field::placeholder { color: rgba(245, 240, 232, 0.4); }
+    .vw-field:focus-visible { outline: 2px solid var(--red); outline-offset: 1px; }
+    select.vw-field { appearance: none; cursor: pointer; }
+    .vw-submit {
+      width: 100%;
+      margin-top: 6px;
+      background: var(--red);
+      color: #FFFFFF;
+      border: none;
+      border-radius: 10px;
+      padding: 13px 16px;
+      font-family: 'Manrope', sans-serif;
+      font-weight: 700;
+      font-size: 14.5px;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+    .vw-submit:hover { background: var(--red-dark); }
+    .vw-submit:active { transform: scale(0.99); }
+    .vw-submit:focus-visible { outline: 2px solid var(--glow-2); outline-offset: 2px; }
+
+    .vw-success {
+      display: none;
+      align-items: center;
+      gap: 12px;
+      padding: 6px 2px;
+    }
+    .vw-success.is-shown { display: flex; }
+    .vw-success-icon {
+      flex: none;
+      width: 36px; height: 36px;
+      border-radius: 50%;
+      background: var(--red);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+    }
+    .vw-success p { margin: 0; font-size: 14px; line-height: 1.5; color: #F5F0E8; }
+    .vw-success .vw-success-fine { font-size: 11.5px; color: var(--silver); margin-top: 4px; }
+    .vw-cta-form.is-hidden { display: none; }
+    .vw-wordmark {
+      margin: 22px 0 0;
+      text-align: center;
+      font-family: 'Oswald', sans-serif;
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 0.12em;
+      color: #F5F0E8;
+      opacity: 0.55;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .vw-timeline-fill, .vw-marker { transition: none !important; }
+    }
+  </style>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <div class="vw-card">
+    <div class="vw-ruler"></div>
+    <p class="vw-eyebrow">Оценка сроков</p>
+    <h2 class="vw-h1"><span id="vwGreeting"></span>Через сколько будет виден результат?</h2>
+    <p class="vw-sub">Ответьте на три вопроса — получите честную вилку по срокам и узнайте, как её можно сократить.</p>
+
+    <div class="vw-section">
+      <p class="vw-label"><span class="vw-step-num">01</span> Ваша цель</p>
+      <div class="vw-pills" data-group="goal">
+        <button type="button" class="vw-pill" data-value="loss">Похудение</button>
+        <button type="button" class="vw-pill is-active" data-value="tone">Тонус и форма тела</button>
+        <button type="button" class="vw-pill" data-value="cardio">Выносливость и кардио</button>
+      </div>
+    </div>
+
+    <div class="vw-section">
+      <p class="vw-label"><span class="vw-step-num">02</span> Как часто готовы заниматься</p>
+      <div class="vw-pills" data-group="freq">
+        <button type="button" class="vw-pill" data-value="low">1 раз в неделю</button>
+        <button type="button" class="vw-pill is-active" data-value="mid">2–3 раза в неделю</button>
+        <button type="button" class="vw-pill" data-value="high">4+ раза в неделю</button>
+      </div>
+    </div>
+
+    <div class="vw-section">
+      <p class="vw-label"><span class="vw-step-num">03</span> Опыт тренировок</p>
+      <div class="vw-pills" data-group="exp">
+        <button type="button" class="vw-pill is-active" data-value="new">Давно не занимался(-ась) / новичок</button>
+        <button type="button" class="vw-pill" data-value="exp">Уже есть привычка тренироваться</button>
+      </div>
+    </div>
+
+    <hr class="vw-divider" />
+
+    <div class="vw-result">
+      <div class="vw-result-row">
+        <div class="vw-result-num" id="vwResultNum">6–8</div>
+        <div class="vw-result-cap">недель до заметных внешних изменений, при регулярных тренировках</div>
+      </div>
+
+      <div class="vw-timeline">
+        <div class="vw-timeline-track"></div>
+        <div class="vw-timeline-fill" id="vwTimelineFill"></div>
+        <div class="vw-marker" id="vwMarkerFeel">
+          <span class="vw-marker-tag">Ощущения</span>
+          <div class="vw-marker-dot"></div>
+        </div>
+        <div class="vw-marker vw-marker-end" id="vwMarkerVisible">
+          <span class="vw-marker-tag">Видимый результат</span>
+          <div class="vw-marker-dot"></div>
+        </div>
+        <div class="vw-timeline-axis" id="vwAxis">
+          <span>0 нед.</span><span id="vwAxisMax">12 нед.</span>
+        </div>
+      </div>
+
+      <p class="vw-fine">Это ориентир, не гарантия: точный срок зависит от питания, сна и того, насколько точно держится техника и прогрессия нагрузки.</p>
+
+      <div class="vw-note">
+        <div class="vw-note-icon">i</div>
+        <p>Эта вилка — для <strong>самостоятельных</strong> тренировок. С тренером результат обычно приходит быстрее и предсказуемее: нагрузка наращивается по плану, а не наугад, а технику можно поправить сразу, а не через месяц компенсаций.</p>
+      </div>
+
+      <button type="button" class="vw-share-btn is-hidden" id="vwShareBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="10.6" x2="15.4" y2="6.4"/><line x1="8.6" y1="13.4" x2="15.4" y2="17.6"/></svg>
+        <span id="vwShareLabel">Поделиться результатом</span>
+      </button>
+    </div>
+
+    <div class="vw-cta-card">
+      <p class="vw-cta-title">Сократить этот срок?</p>
+      <p class="vw-cta-sub">Оставьте заявку на бесплатное пробное занятие — подберём программу и тренера под вашу цель.</p>
+
+      <form class="vw-cta-form" id="vwForm">
+        <div class="vw-field-row">
+          <select class="vw-field" id="vwCity"></select>
+          <select class="vw-field" id="vwProgram"></select>
+        </div>
+        <div class="vw-field-row">
+          <input class="vw-field" type="text" placeholder="Имя" id="vwName" required />
+          <input class="vw-field" type="tel" placeholder="Телефон" id="vwPhone" required />
+        </div>
+        <button type="submit" class="vw-submit">Записаться на пробное</button>
+      </form>
+
+      <div class="vw-success" id="vwSuccess">
+        <div class="vw-success-icon">✓</div>
+        <div>
+          <p>Заявка получена! Свяжемся, чтобы подобрать удобное время.</p>
+          <p class="vw-success-fine">Демо-форма прототипа — в реальной версии заявка уходит в CRM клуба.</p>
+        </div>
+      </div>
+    </div>
+
+    <p class="vw-wordmark">BOOMFIT</p>
+  </div>
+
+  <script>
+    (function () {
+      const root = document.currentScript.closest('.vw-root');
+
+      const CITY_PROGRAMS = {
+        "Звенигород": ["Здоровая спина","Силовая тренировка","Растяжка","Хатха йога","Пилатес","Функционал","Зумба","Boom Pump","МФР-ролл","Степ"],
+        "Московский": ["Супер орешки","Здоровая спина","Boom Pump","Интервал","Растяжка","Йога","Стройное тело","Функционал","Пилатес"],
+        "Аннино": ["Круговая тренировка","Здоровая спина","Хатха-йога","Зумба","Силовая тренировка","Силовая тренировка (низ)","Растяжка","Денс фитнес","Аква нудлс","Аква микс","Функциональное многоборье","Бокс","Кикбоксинг"],
+        "Лыткарино": ["Пилатес","Функционал","Здоровая спина","Баланс тела","Йога","Тренировка МИКС","Кроссфит","Растяжка","Йога-терапия","Ягодицы+пресс","Изотон"],
+        "Сергиев Посад": ["Силовая тренировка (Кор)","Здоровая спина","Boom Pump","Хатха йога","Силовая тренировка","Растяжка","Бокс","Сайкл","Зумба","Пилатес","Йога в танце","Йога в гамаках","Боди-балет","Степ","Йога","Круговая тренировка","Супер орешки + пресс"]
+      };
+
+      const GOALS = {
+        loss:   { feel: [2, 3], visible: [8, 12] },
+        tone:   { feel: [2, 3], visible: [6, 8] },
+        cardio: { feel: [1, 2], visible: [4, 6] }
+      };
+      const FREQ_MULT = { low: 1.5, mid: 1.0, high: 0.8 };
+      const EXP_MULT = { new: 0.9, exp: 1.15 };
+
+      const state = { goal: 'tone', freq: 'mid', exp: 'new' };
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      // --- Telegram WebApp: инициализация и персонализация ---
+      // Всё обёрнуто в проверки и try/catch — если страница открыта не внутри Telegram
+      // (например, локальный просмотр файла), калькулятор работает как обычно.
+      const tg = window.Telegram && window.Telegram.WebApp;
+      const hasTg = !!tg;
+
+      if (hasTg) {
+        try {
+          tg.ready();
+          tg.expand();
+          // Подгоняем системную шапку/фон Telegram под наш тёмный брендинг,
+          // чтобы не было светлой полосы Telegram над тёмной карточкой.
+          tg.setHeaderColor && tg.setHeaderColor('#0E0D0B');
+          tg.setBackgroundColor && tg.setBackgroundColor('#0E0D0B');
+        } catch (e) {}
+
+        // Имя пользователя из Telegram — для персонального заголовка.
+        // initDataUnsafe — клиентские данные без криптопроверки: ок для персонализации текста,
+        // но для бизнес-логики (начисление скидок и т.п.) сервер должен проверять initData/hash отдельно.
+        try {
+          const user = tg.initDataUnsafe && tg.initDataUnsafe.user;
+          if (user && user.first_name) {
+            root.querySelector('#vwGreeting').textContent = user.first_name + ', ';
+          }
+        } catch (e) {}
+      }
+
+      function haptic(style) {
+        if (hasTg && tg.HapticFeedback) {
+          try { tg.HapticFeedback.impactOccurred(style || 'light'); } catch (e) {}
+        }
+      }
+
+      // --- pill selection wiring ---
+      root.querySelectorAll('.vw-pills').forEach(group => {
+        const key = group.dataset.group;
+        group.querySelectorAll('.vw-pill').forEach(btn => {
+          btn.addEventListener('click', () => {
+            group.querySelectorAll('.vw-pill').forEach(b => b.classList.remove('is-active'));
+            btn.classList.add('is-active');
+            state[key] = btn.dataset.value;
+            haptic('light');
+            render();
+          });
+        });
+      });
+
+      function computeWeeks() {
+        const g = GOALS[state.goal];
+        const fm = FREQ_MULT[state.freq];
+        const em = EXP_MULT[state.exp];
+        const feelLow = Math.max(1, Math.round(g.feel[0] * fm * em));
+        const feelHigh = Math.max(feelLow, Math.round(g.feel[1] * fm * em));
+        const visLow = Math.max(feelHigh + 1, Math.round(g.visible[0] * fm * em));
+        const visHigh = Math.max(visLow + 1, Math.round(g.visible[1] * fm * em));
+        return { feelLow, feelHigh, visLow, visHigh };
+      }
+
+      let currentNumDisplay = null;
+      let lastResult = null;
+
+      function animateNumber(el, fromLabel, toLow, toHigh) {
+        if (reduceMotion) {
+          el.textContent = toLow + '–' + toHigh;
+          return;
+        }
+        const duration = 450;
+        const start = performance.now();
+        function tick(now) {
+          const t = Math.min(1, (now - start) / duration);
+          const ease = 1 - Math.pow(1 - t, 3);
+          const curLow = Math.round(toLow * ease) || (t > 0.05 ? 1 : 0);
+          const curHigh = Math.round(toHigh * ease) || (t > 0.05 ? 1 : 0);
+          el.textContent = (t < 1 ? curLow : toLow) + '–' + (t < 1 ? curHigh : toHigh);
+          if (t < 1) requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+      }
+
+      function render() {
+        const { feelLow, feelHigh, visLow, visHigh } = computeWeeks();
+        lastResult = { feelLow, feelHigh, visLow, visHigh };
+        const numEl = root.querySelector('#vwResultNum');
+        animateNumber(numEl, currentNumDisplay, visLow, visHigh);
+        currentNumDisplay = visLow + '–' + visHigh;
+
+        const shareBtn = root.querySelector('#vwShareBtn');
+        if (shareBtn) shareBtn.classList.remove('is-hidden');
+
+        const scaleMax = Math.ceil((visHigh * 1.2) / 2) * 2;
+        root.querySelector('#vwAxisMax').textContent = scaleMax + ' нед.';
+
+        const feelMid = (feelLow + feelHigh) / 2;
+        const visMid = (visLow + visHigh) / 2;
+        const feelPct = Math.min(100, (feelMid / scaleMax) * 100);
+        const visPct = Math.min(100, (visMid / scaleMax) * 100);
+
+        root.querySelector('#vwTimelineFill').style.width = visPct + '%';
+        const markerFeel = root.querySelector('#vwMarkerFeel');
+        const markerVisible = root.querySelector('#vwMarkerVisible');
+        markerFeel.style.left = feelPct + '%';
+        markerVisible.style.left = visPct + '%';
+        markerFeel.querySelector('.vw-marker-tag').textContent = 'Ощущения · ' + feelLow + '–' + feelHigh + ' нед.';
+        markerVisible.querySelector('.vw-marker-tag').textContent = 'Результат · ' + visLow + '–' + visHigh + ' нед.';
+      }
+
+      // --- city / program selects ---
+      const citySelect = root.querySelector('#vwCity');
+      const programSelect = root.querySelector('#vwProgram');
+
+      Object.keys(CITY_PROGRAMS).forEach(city => {
+        const opt = document.createElement('option');
+        opt.value = city; opt.textContent = city;
+        citySelect.appendChild(opt);
+      });
+
+      function fillPrograms(city) {
+        programSelect.innerHTML = '';
+        CITY_PROGRAMS[city].forEach(prog => {
+          const opt = document.createElement('option');
+          opt.value = prog; opt.textContent = prog;
+          programSelect.appendChild(opt);
+        });
+      }
+      fillPrograms(citySelect.value);
+      citySelect.addEventListener('change', () => fillPrograms(citySelect.value));
+
+      // --- share button: Telegram share -> Web Share API -> copy link ---
+      const shareBtn = root.querySelector('#vwShareBtn');
+      const shareLabel = root.querySelector('#vwShareLabel');
+      shareBtn.addEventListener('click', () => {
+        const text = lastResult
+          ? 'Мой результат в калькуляторе: ' + lastResult.visLow + '–' + lastResult.visHigh + ' недель до видимого результата от тренировок.'
+          : 'Калькулятор: через сколько будет результат от тренировок.';
+        const shareUrl = 'https://t.me/share/url?url=' + encodeURIComponent(window.location.href) + '&text=' + encodeURIComponent(text);
+
+        if (hasTg && tg.openTelegramLink) {
+          try { tg.openTelegramLink(shareUrl); } catch (e) {}
+        } else if (navigator.share) {
+          navigator.share({ title: 'Калькулятор результата', text, url: window.location.href }).catch(() => {});
+        } else if (navigator.clipboard) {
+          navigator.clipboard.writeText(window.location.href).then(() => {
+            shareLabel.textContent = 'Ссылка скопирована';
+            setTimeout(() => { shareLabel.textContent = 'Поделиться результатом'; }, 1800);
+          }).catch(() => {});
+        }
+      });
+
+      // --- fake submit ---
+      const form = root.querySelector('#vwForm');
+      const success = root.querySelector('#vwSuccess');
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        form.classList.add('is-hidden');
+        success.classList.add('is-shown');
+        haptic('medium');
+        // В реальной версии: отправить { city, program, name, phone } на свой backend/CRM.
+        // Если нужен подтверждённый номер именно из Telegram (не введённый руками) — это делает
+        // бот в чате через кнопку "request_contact", а не эта страница: номер придёт сервисным
+        // сообщением в бота, а не в JS этой Mini App.
+      });
+
+      render();
+    })();
+  </script>
+</div>
+</body>
+</html>
